@@ -8,5 +8,11 @@ cmake-build-*/
 # Compilation
 build/
 *.o
-tests
-tests.dSYM/
+# Ignore the root test executable, but allow a future tests/ source directory.
+/tests
+!/tests/
+/tests.exe
+/tests.dSYM/
+/novapolis
+/novapolis.exe
+/novapolis.dSYM/

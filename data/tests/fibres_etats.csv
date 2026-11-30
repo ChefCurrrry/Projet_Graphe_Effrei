@@ -1,0 +1,5 @@
+u,v,cost,statut
+"C1","Q1",10.5,disponible
+Q1,E1,12,interdite
+E1,Q4,0,en_panne
+C1,Q4,14,en_travaux
