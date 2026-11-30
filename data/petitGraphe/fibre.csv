@@ -1,0 +1,13 @@
+# Coût de construction en k€. Graphe non orienté : une seule ligne par tronçon.
+# Q1-Q2 et E1-Q2 ont le même coût (12) : plusieurs ACM de même coût total sont possibles.
+u,v,cost,statut
+C1,Q1,10,disponible
+C1,E1,8,disponible
+Q1,Q2,12,disponible
+E1,Q2,12,disponible
+Q2,H1,5,disponible
+H1,C2,15,disponible
+C2,Q3,9,disponible
+Q3,T1,6,disponible
+T1,Q2,20,disponible
+Q1,Q3,14,interdite
