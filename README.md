@@ -1,4 +1,4 @@
-# Projet_Graphe_Effrei
+# Projet_Graphe_Efrei
 
 Projet de théorie des graphes (ING-APP1-BDML) : **Novapolis Résilience**, en C.
 
