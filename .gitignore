@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# IDE (CLion)
+.idea/
+cmake-build-*/
+
+# Compilation
+build/
+*.o
+tests
+tests.dSYM/
