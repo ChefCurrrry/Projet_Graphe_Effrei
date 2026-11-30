@@ -1,0 +1,7 @@
+﻿# Donnees de test : commentaires, espaces et champs CSV cites.
+id,nom,type,longitude,latitude
+C1,"Caserne, Centre",caserne,2.35,48.86
+
+# Les guillemets doubles sont echappes par deux guillemets.
+Q1,"Quartier ""Gare""",quartier,2.36,48.865
+ E1 , Ecole des Tilleuls , ecole , -1.25 , 0
