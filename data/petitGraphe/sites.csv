@@ -1,0 +1,11 @@
+# Petit jeu SYNTHÉTIQUE (inventé), vérifiable à la main. Coordonnées fictives.
+id,nom,type,longitude,latitude
+C1,Caserne Centre,caserne,2.3500,48.8600
+C2,Caserne Est,caserne,2.3900,48.8550
+H1,Hôpital Saint-Nova,hopital,2.3750,48.8500
+E1,École des Tilleuls,ecole,2.3450,48.8520
+T1,Centre télécom Nord,telecom,2.3800,48.8700
+Q1,Quartier Gare,quartier,2.3600,48.8650
+Q2,Quartier Marché,quartier,2.3650,48.8550
+Q3,Quartier Parc,quartier,2.3850,48.8650
+Q4,Quartier Isolé,quartier,2.4000,48.8750

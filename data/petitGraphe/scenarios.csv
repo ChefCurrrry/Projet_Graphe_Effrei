@@ -1,0 +1,8 @@
+# Le scénario « normal » (aucune modification) existe toujours et n'est pas listé ici.
+scenario,action,u,v,valeur
+fermeture_axe,fermer_route,Q1,Q2,
+fermeture_axe,fermer_route,Q2,Q1,
+congestion_hopital,ralentir_route,Q2,H1,2.5
+congestion_hopital,ralentir_route,H1,Q2,2.5
+panne_fibre,panne_fibre,Q2,H1,
+zone_travaux,fermer_zone,E1,,
