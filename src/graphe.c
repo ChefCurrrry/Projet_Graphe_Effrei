@@ -26,7 +26,7 @@ static char *dupliquer(const char *s) {
     return c;
 }
 
-/* ---------- table de hachage nom -> indice ---------- */
+/* ---------- Table de hachage nom -> indice ---------- */
 
 static unsigned long hacher(const char *s) { /* FNV-1a */
     unsigned long h = 2166136261UL;
@@ -40,7 +40,7 @@ static unsigned long hacher(const char *s) { /* FNV-1a */
 static void table_inserer(Graphe *g, int indice) {
     int i = (int)(hacher(g->sommets[indice].nom) % (unsigned long)g->taille_table);
     while (g->table[i] != -1)
-        i = (i + 1) % g->taille_table; /* sondage linéaire */
+        i = (i + 1) % g->taille_table;
     g->table[i] = indice;
 }
 
@@ -58,7 +58,7 @@ static void table_agrandir(Graphe *g) {
         table_inserer(g, i);
 }
 
-/* ---------- création / destruction ---------- */
+/* ---------- Création / Destruction ---------- */
 
 Graphe *graphe_creer(void) {
     Graphe *g = allouer(sizeof(Graphe));
@@ -87,7 +87,7 @@ void graphe_detruire(Graphe *g) {
     free(g);
 }
 
-/* ---------- sommets ---------- */
+/* ---------- Sommets ---------- */
 
 int graphe_indice(const Graphe *g, const char *nom) {
     int i = (int)(hacher(nom) % (unsigned long)g->taille_table);
@@ -106,7 +106,7 @@ const char *graphe_nom(const Graphe *g, int indice) {
 int graphe_ajouter_sommet(Graphe *g, const char *nom) {
     int i = graphe_indice(g, nom);
     if (i >= 0)
-        return i; /* déjà présent : ne fait rien */
+        return i;
     if (g->n == g->capacite) {
         g->capacite *= 2;
         Sommet *t = realloc(g->sommets, sizeof(Sommet) * (size_t)g->capacite);
@@ -117,7 +117,7 @@ int graphe_ajouter_sommet(Graphe *g, const char *nom) {
         g->sommets = t;
     }
     if (2 * (g->n + 1) > g->taille_table)
-        table_agrandir(g); /* garder la table remplie à moins de 50 % */
+        table_agrandir(g);
     g->sommets[g->n].nom = dupliquer(nom);
     g->sommets[g->n].succ = NULL;
     g->sommets[g->n].degre = 0;
@@ -125,7 +125,7 @@ int graphe_ajouter_sommet(Graphe *g, const char *nom) {
     return g->n++;
 }
 
-/* ---------- arcs ---------- */
+/* ---------- Arcs ---------- */
 
 Arc *graphe_arc(const Graphe *g, int u, int v) {
     if (u < 0 || u >= g->n)
@@ -180,9 +180,7 @@ int graphe_oter_arc(Graphe *g, const char *source, const char *destination) {
     return -1;
 }
 
-/* ---------- peupler (ancien IGraphe.peupler) ---------- */
-
-static char *nettoyer(char *s) { /* retire les espaces au début et à la fin */
+static char *nettoyer(char *s) {
     while (isspace((unsigned char)*s))
         s++;
     char *f = s + strlen(s);
@@ -199,8 +197,8 @@ int graphe_peupler(Graphe *g, const char *str) {
         char *e = nettoyer(morceau);
         if (*e == '\0')
             continue;
-        char *tiret = strchr(e, '-'); /* premier '-' seulement : "a-b(-2)" est accepté */
-        if (tiret == NULL) {          /* "E:" : sommet sans successeur */
+        char *tiret = strchr(e, '-');
+        if (tiret == NULL) {
             char *deux_points = strchr(e, ':');
             if (deux_points != NULL)
                 *deux_points = '\0';
@@ -314,20 +312,8 @@ void graphe_afficher(const Graphe *g) {
     free(s);
 }
 
-/* ---------- ancien GrapheMAdj : matrice d'adjacence ---------- */
 
-int *graphe_matrice(const Graphe *g) {
-    size_t n = (size_t)g->n;
-    int *M = allouer(sizeof(int) * (n * n > 0 ? n * n : 1));
-    for (size_t k = 0; k < n * n; k++)
-        M[k] = INFINI;
-    for (int u = 0; u < g->n; u++)
-        for (const Arc *a = g->sommets[u].succ; a != NULL; a = a->suivant)
-            M[(size_t)u * n + (size_t)a->destination] = a->valuation;
-    return M;
-}
-
-/* ---------- ancien GrapheLArcs : liste des arcs ---------- */
+/* ---------- GrapheLArcs : liste des arcs ---------- */
 
 Arc *graphe_liste_arcs(const Graphe *g) {
     Arc *arcs = allouer(sizeof(Arc) * (size_t)(g->m > 0 ? g->m : 1));

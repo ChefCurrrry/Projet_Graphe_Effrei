@@ -64,12 +64,6 @@ int graphe_peupler(Graphe *g, const char *str);
 char *graphe_en_chaine(const Graphe *g);
 void graphe_afficher(const Graphe *g);
 
-/* GrapheMAdj : matrice d'adjacence n x n rangée dans un seul tableau,
- * M[i * n + j] = valuation de l'arc i -> j, INFINI s'il n'y a pas d'arc.
- * (L'ancien code utilisait 0 pour « pas d'arc », ce qui le confondait avec un arc de poids 0.)
- * Mémoire O(n²) : sert à Floyd-Warshall. À libérer avec free(). */
-int *graphe_matrice(const Graphe *g);
-
 /* Ancien GrapheLArcs : tableau des m arcs (copies, champ suivant = NULL), pour
  * Bellman-Ford (« pour chaque arc (u,v) ∈ U ») et Kruskal (tri des arêtes).
  * À libérer avec free(). */
