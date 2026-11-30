@@ -8,12 +8,6 @@
  *     (recherche d'un sommet en O(1) en moyenne) ;
  *   - les algorithmes travaillent sur les indices (tableaux dist[], pred[] de taille n).
  *
- * Mêmes règles que l'interface IGraphe de l'ancien projet :
- *   - ajouter un sommet déjà présent ne fait rien ;
- *   - ajouter un arc crée ses sommets s'ils n'existent pas ; un arc déjà présent est refusé ;
- *   - ôter un arc absent est refusé.
- * Les valuations peuvent être négatives (Bellman-Ford, module 3).
- */
 #ifndef GRAPHE_H
 #define GRAPHE_H
 
@@ -66,15 +60,11 @@ Arc *graphe_arc(const Graphe *g, int u, int v);
  * "A-B(5), A-C(10), B-C(3), E:"  (E: = sommet sans successeur).  0 si OK, -1 si erreur. */
 int graphe_peupler(Graphe *g, const char *str);
 
-/* Ancien toAString() : sommets et successeurs triés par nom. Chaîne à libérer avec free(). */
+/* toAString() : sommets et successeurs triés par nom. Chaîne à libérer avec free(). */
 char *graphe_en_chaine(const Graphe *g);
 void graphe_afficher(const Graphe *g);
 
-/* ---- Autres représentations (anciennes classes GrapheMAdj et GrapheLArcs) ----
- * Ce ne sont plus des graphes à part entière : on les calcule à partir du graphe
- * principal quand un algorithme en a besoin. */
-
-/* Ancien GrapheMAdj : matrice d'adjacence n x n rangée dans un seul tableau,
+/* GrapheMAdj : matrice d'adjacence n x n rangée dans un seul tableau,
  * M[i * n + j] = valuation de l'arc i -> j, INFINI s'il n'y a pas d'arc.
  * (L'ancien code utilisait 0 pour « pas d'arc », ce qui le confondait avec un arc de poids 0.)
  * Mémoire O(n²) : sert à Floyd-Warshall. À libérer avec free(). */
