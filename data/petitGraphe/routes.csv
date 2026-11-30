@@ -1,0 +1,21 @@
+# Temps en minutes. Arcs orientés : une rue à double sens = deux lignes.
+# Q4 n'a qu'un arc sortant : il n'est atteignable depuis aucune caserne.
+u,v,temps_normal,temps_pointe,statut
+C1,Q1,4,6,ouverte
+Q1,C1,4,6,ouverte
+C1,E1,3,5,ouverte
+E1,C1,3,5,ouverte
+Q1,Q2,5,8,ouverte
+Q2,Q1,5,8,ouverte
+E1,Q2,6,9,ouverte
+Q2,E1,6,9,ouverte
+Q2,H1,2,3,ouverte
+H1,Q2,2,3,ouverte
+C2,H1,7,10,ouverte
+H1,C2,7,10,ouverte
+C2,Q3,4,7,ouverte
+Q3,T1,3,4,ouverte
+T1,Q2,5,6,ouverte
+Q1,Q3,9,12,ouverte
+Q4,Q3,2,2,ouverte
+Q3,C2,4,7,travaux
