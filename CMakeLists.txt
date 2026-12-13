@@ -35,6 +35,18 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/data/petitGraphe/routes.csv"
         "${CMAKE_CURRENT_SOURCE_DIR}/data/petitGraphe/fibre.csv")
     set_tests_properties(novapolis_reseaux PROPERTIES PASS_REGULAR_EXPRESSION "Fibres chargees : 10")
+    add_test(NAME novapolis_diagnostic COMMAND novapolis
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/petitGraphe/sites.csv"
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/petitGraphe/routes.csv"
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/petitGraphe/fibre.csv")
+    set_tests_properties(novapolis_diagnostic PROPERTIES
+        PASS_REGULAR_EXPRESSION "Sites non atteignables depuis les casernes : 1")
+    add_test(NAME novapolis_reseaux_vides COMMAND novapolis
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/tests/sites_vide.csv"
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/tests/routes_vide.csv"
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/tests/fibres_vide.csv")
+    set_tests_properties(novapolis_reseaux_vides PROPERTIES
+        PASS_REGULAR_EXPRESSION "Sites non atteignables depuis les casernes : 0")
     add_test(NAME novapolis_fibre_invalide COMMAND novapolis
         "${CMAKE_CURRENT_SOURCE_DIR}/data/petitGraphe/sites.csv"
         "${CMAKE_CURRENT_SOURCE_DIR}/data/petitGraphe/routes.csv"

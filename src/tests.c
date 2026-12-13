@@ -505,12 +505,211 @@ static void test_dfs_regressions(void) {
     VERIFIER(get_accessiblite_DFS("C1", &invalide) == NULL);
 }
 
-static void test_dfs_donnees_et_chaine(void) {
-    printf("DFS : petit graphe et chaine de 1000 sites\n");
+static void test_bfs_regressions(void) {
+    printf("BFS : niveaux, cycles, fermeture et depart isole\n");
+    Site lieux[] = {
+        {"C1", "Caserne", "caserne", 0, 0},
+        {"A", "A", "quartier", 0, 0},
+        {"B", "B", "quartier", 0, 0},
+        {"C", "C", "quartier", 0, 0},
+        {"D", "D", "quartier", 0, 0},
+        {"X", "X", "quartier", 0, 0}
+    };
+    TableauSites sites = {lieux, 6};
+    Route liaisons[] = {
+        {&lieux[0], &lieux[1], 10, 10, ROUTE_OUVERTE},
+        {&lieux[1], &lieux[3], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], NULL, 1, 1, ROUTE_OUVERTE},
+        {NULL, &lieux[5], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &lieux[2], 1, 1, ROUTE_OUVERTE},
+        {&lieux[2], &lieux[4], 1, 1, ROUTE_TRAVAUX},
+        {&lieux[2], &lieux[3], 1, 1, ROUTE_OUVERTE},
+        {&lieux[3], &lieux[0], 1, 1, ROUTE_OUVERTE},
+        {&lieux[4], &lieux[4], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &lieux[5], 1, 1, ROUTE_FERMEE},
+        {&lieux[5], &lieux[0], 1, 1, ROUTE_OUVERTE}
+    };
+    GrapheRoutier graphe = {&sites, liaisons, sizeof liaisons / sizeof liaisons[0]};
+    Site sites_avant[6];
+    Route routes_avant[sizeof liaisons / sizeof liaisons[0]];
+    memcpy(sites_avant, lieux, sizeof lieux);
+    memcpy(routes_avant, liaisons, sizeof liaisons);
+    Accessibilite *r = get_accessiblite_BFS("C1", &graphe);
+    VERIFIER(r != NULL);
+    if (r != NULL) {
+        VERIFIER(r->site_depart == &lieux[0]);
+        VERIFIER(r->nb_accessibles == 5 && r->nb_non_accessibles == 1);
+        const char *ordre[] = {"C1", "A", "B", "C", "D"};
+        if (r->nb_accessibles == 5) {
+            for (size_t i = 0; i < 5; i++)
+                VERIFIER(strcmp(r->sites_accessibles[i].id, ordre[i]) == 0);
+        }
+        for (size_t i = 0; i < sites.nb_sites; i++) {
+            VERIFIER(dfs_contient(r->sites_accessibles, r->nb_accessibles, lieux[i].id) +
+                     dfs_contient(r->sites_non_accessibles, r->nb_non_accessibles, lieux[i].id) == 1);
+        }
+        VERIFIER(dfs_contient(r->sites_non_accessibles, r->nb_non_accessibles, "X"));
+        /* Les resultats sont des copies, et non le tableau partage. */
+        r->sites_accessibles[0].longitude = 42;
+    }
+    dfs_resultat_liberer(r);
+    VERIFIER(memcmp(sites_avant, lieux, sizeof lieux) == 0);
+    VERIFIER(memcmp(routes_avant, liaisons, sizeof liaisons) == 0);
+
+    GrapheRoutier sans_route = {&sites, NULL, 0};
+    r = get_accessiblite_BFS("X", &sans_route);
+    VERIFIER(r != NULL);
+    if (r != NULL) {
+        VERIFIER(r->nb_accessibles == 1 && r->nb_non_accessibles == 5);
+        VERIFIER(r->site_depart == &lieux[5]);
+        VERIFIER(strcmp(r->sites_accessibles[0].id, "X") == 0);
+        VERIFIER(!dfs_contient(r->sites_non_accessibles, r->nb_non_accessibles, "X"));
+    }
+    dfs_resultat_liberer(r);
+    /* Les arcs entrants seuls ne rendent pas les sites accessibles. */
+    r = get_accessiblite_BFS("D", &graphe);
+    VERIFIER(r != NULL);
+    if (r != NULL)
+        VERIFIER(r->nb_accessibles == 1 && r->nb_non_accessibles == 5);
+    dfs_resultat_liberer(r);
+
+    VERIFIER(get_accessiblite_BFS("absent", &graphe) == NULL);
+    VERIFIER(get_accessiblite_BFS(NULL, &graphe) == NULL);
+    VERIFIER(get_accessiblite_BFS("", &graphe) == NULL);
+    VERIFIER(get_accessiblite_BFS("C1", NULL) == NULL);
+    GrapheRoutier invalide = {&sites, NULL, 1};
+    VERIFIER(get_accessiblite_BFS("C1", &invalide) == NULL);
+    invalide = (GrapheRoutier){NULL, NULL, 0};
+    VERIFIER(get_accessiblite_BFS("C1", &invalide) == NULL);
+    TableauSites vide = {0};
+    invalide = (GrapheRoutier){&vide, NULL, 0};
+    VERIFIER(get_accessiblite_BFS("C1", &invalide) == NULL);
+    TableauSites sans_tableau = {NULL, 1};
+    invalide.sites = &sans_tableau;
+    VERIFIER(get_accessiblite_BFS("C1", &invalide) == NULL);
+}
+
+static void test_accessibilite_casernes(void) {
+    printf("Casernes : union BFS/DFS, doublons, ilots et arguments invalides\n");
+    Site lieux[] = {
+        {"C1", "Caserne 1", "caserne", 0, 0},
+        {"C2", "Caserne 2", "caserne", 0, 0},
+        {"C3", "Caserne isolee", "caserne", 0, 0},
+        {"A", "A", "quartier", 0, 0},
+        {"B", "B", "quartier", 0, 0},
+        {"D", "D", "quartier", 0, 0},
+        {"E", "E", "quartier", 0, 0},
+        {"X", "X", "quartier", 0, 0}
+    };
+    TableauSites sites = {lieux, 8};
+    Route liaisons[] = {
+        {&lieux[0], &lieux[3], 1, 1, ROUTE_OUVERTE},
+        {&lieux[3], &lieux[5], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &lieux[4], 1, 1, ROUTE_OUVERTE},
+        {&lieux[1], &lieux[4], 1, 1, ROUTE_OUVERTE},
+        {&lieux[1], &lieux[6], 1, 1, ROUTE_TRAVAUX},
+        {&lieux[5], &lieux[0], 1, 1, ROUTE_OUVERTE},
+        {&lieux[4], &lieux[4], 1, 1, ROUTE_OUVERTE},
+        {&lieux[1], &lieux[7], 1, 1, ROUTE_FERMEE}
+    };
+    GrapheRoutier graphe = {&sites, liaisons, sizeof liaisons / sizeof liaisons[0]};
+    Site copies[] = {lieux[0], lieux[1], lieux[0], lieux[2]};
+    const char *methodes[] = {"BFS", "DFS"};
+    for (size_t m = 0; m < 2; m++) {
+        TableauSites r = {0};
+        r.sites = get_sites_accessibles(copies, 1, methodes[m], &graphe, &r.nb_sites);
+        VERIFIER(r.sites != NULL && r.nb_sites == 4);
+        if (r.sites != NULL && r.nb_sites == 4) {
+            const char *ordre_bfs[] = {"C1", "A", "B", "D"};
+            const char *ordre_dfs[] = {"C1", "A", "D", "B"};
+            const char **ordre = m == 0 ? ordre_bfs : ordre_dfs;
+            for (size_t i = 0; i < 4; i++)
+                VERIFIER(strcmp(r.sites[i].id, ordre[i]) == 0);
+            VERIFIER(!dfs_contient(r.sites, r.nb_sites, "C2"));
+        }
+        free(r.sites);
+        r.sites = get_sites_accessibles(copies, 4, methodes[m], &graphe, &r.nb_sites);
+        VERIFIER(r.sites != NULL && r.nb_sites == 7);
+        if (r.sites != NULL && r.nb_sites == 7) {
+            for (size_t i = 0; i < 7; i++)
+                VERIFIER(dfs_contient(r.sites, r.nb_sites, lieux[i].id));
+            VERIFIER(!dfs_contient(r.sites, r.nb_sites, "X"));
+            for (size_t i = 0; i < r.nb_sites; i++) {
+                for (size_t j = i + 1; j < r.nb_sites; j++)
+                    VERIFIER(strcmp(r.sites[i].id, r.sites[j].id) != 0);
+            }
+            r.sites[0].longitude = 42;
+            VERIFIER(lieux[0].longitude == 0 && copies[0].longitude == 0);
+        }
+        free(r.sites);
+        r.sites = get_sites_accessibles(NULL, 0, methodes[m], &graphe, &r.nb_sites);
+        VERIFIER(r.sites != NULL && r.nb_sites == 0);
+        free(r.sites);
+    }
+
+    const char *methodes_invalides[] = {NULL, "", "bfs", "Dijkstra"};
+    for (size_t i = 0; i < 4; i++) {
+        TableauSites r = {NULL, 99};
+        r.sites = get_sites_accessibles(copies, 4, methodes_invalides[i], &graphe, &r.nb_sites);
+        VERIFIER(r.sites == NULL && r.nb_sites == 0);
+        free(r.sites);
+    }
+    TableauSites r = {NULL, 99};
+    r.sites = get_sites_accessibles(NULL, 1, "BFS", &graphe, &r.nb_sites);
+    VERIFIER(r.sites == NULL && r.nb_sites == 0);
+    free(r.sites);
+    /* Une mauvaise caserne doit invalider toute la requete. */
+    VERIFIER(get_sites_accessibles(copies, 4, "BFS", &graphe, NULL) == NULL);
+    Site invalides[] = {lieux[3], {.id = "absent"}, {.id = ""}};
+    memset(invalides[2].id, 'x', sizeof invalides[2].id);
+    for (size_t i = 0; i < 3; i++) {
+        copies[1] = invalides[i];
+        r.nb_sites = 99;
+        r.sites = get_sites_accessibles(copies, 2, "DFS", &graphe, &r.nb_sites);
+        VERIFIER(r.sites == NULL && r.nb_sites == 0);
+        free(r.sites);
+    }
+    copies[1] = lieux[1];
+    TableauSites manquants = {NULL, 1};
+    TableauSites vide = {0};
+    GrapheRoutier invalide = {&sites, NULL, 1};
+    GrapheRoutier sans_sites = {NULL, NULL, 0};
+    GrapheRoutier sans_tableau = {&manquants, NULL, 0};
+    GrapheRoutier *graphes_invalides[] = {NULL, &sans_sites, &sans_tableau, &invalide};
+    for (size_t i = 0; i < 4; i++) {
+        r.nb_sites = 99;
+        r.sites = get_sites_accessibles(copies, 4, "BFS", graphes_invalides[i], &r.nb_sites);
+        VERIFIER(r.sites == NULL && r.nb_sites == 0);
+        free(r.sites);
+    }
+    invalide = (GrapheRoutier){&vide, NULL, 0};
+    r.sites = get_sites_accessibles(NULL, 0, "BFS", &invalide, &r.nb_sites);
+    VERIFIER(r.sites != NULL && r.nb_sites == 0);
+    free(r.sites);
+    r.sites = get_sites_accessibles(copies, 4, "BFS", &invalide, &r.nb_sites);
+    VERIFIER(r.sites == NULL && r.nb_sites == 0);
+    free(r.sites);
+}
+
+static void test_parcours_donnees_et_chaine(void) {
+    printf("DFS et BFS : petit graphe et chaine de 1000 sites\n");
     TableauSites sites = {0};
     sites.sites = allocation_requise(sites_charger_csv("data/petitGraphe/sites.csv", &sites.nb_sites));
     GrapheRoutier graphe = {&sites, NULL, 0};
     graphe.routes = allocation_requise(routes_charger_csv("data/petitGraphe/routes.csv", &sites, &graphe.nb_routes));
+    size_t nb_itineraire = 0;
+    Site *itineraire = get_itineraire_min_arcs("C1", "T1", &graphe, &nb_itineraire);
+    VERIFIER(itineraire != NULL && nb_itineraire == 4);
+    if (itineraire != NULL && nb_itineraire == 4) {
+        const char *attendu[] = {"C1", "Q1", "Q3", "T1"};
+        for (size_t i = 0; i < nb_itineraire; i++)
+            VERIFIER(strcmp(itineraire[i].id, attendu[i]) == 0);
+    }
+    free(itineraire);
+    itineraire = get_itineraire_min_arcs("C1", "Q4", &graphe, &nb_itineraire);
+    VERIFIER(itineraire == NULL && nb_itineraire == 0);
+    free(itineraire);
+    VERIFIER(detecter_cycle_oriente(&graphe) == 1);
     Accessibilite *r = get_accessiblite_DFS("C1", &graphe);
     VERIFIER(r != NULL);
     if (r != NULL) {
@@ -519,6 +718,28 @@ static void test_dfs_donnees_et_chaine(void) {
         VERIFIER(dfs_contient(r->sites_non_accessibles, r->nb_non_accessibles, "Q4"));
     }
     dfs_resultat_liberer(r);
+    r = get_accessiblite_BFS("C1", &graphe);
+    VERIFIER(r != NULL);
+    if (r != NULL) {
+        VERIFIER(r->nb_accessibles == 8 && r->nb_non_accessibles == 1);
+        VERIFIER(dfs_contient(r->sites_accessibles, r->nb_accessibles, "C2"));
+        VERIFIER(dfs_contient(r->sites_non_accessibles, r->nb_non_accessibles, "Q4"));
+    }
+    dfs_resultat_liberer(r);
+    Site casernes_copies[] = {*sites_trouver(&sites, "C1"), *sites_trouver(&sites, "C2")};
+    const char *methodes[] = {"BFS", "DFS"};
+    for (size_t i = 0; i < 2; i++) {
+        TableauSites accessibles = {0};
+        accessibles.sites = get_sites_accessibles(casernes_copies, 2, methodes[i],
+                                                  &graphe, &accessibles.nb_sites);
+        VERIFIER(accessibles.sites != NULL && accessibles.nb_sites == 8);
+        if (accessibles.sites != NULL) {
+            VERIFIER(dfs_contient(accessibles.sites, accessibles.nb_sites, "C1"));
+            VERIFIER(dfs_contient(accessibles.sites, accessibles.nb_sites, "C2"));
+            VERIFIER(!dfs_contient(accessibles.sites, accessibles.nb_sites, "Q4"));
+        }
+        free(accessibles.sites);
+    }
     free(graphe.routes);
     free(sites.sites);
     sites.nb_sites = 1000;
@@ -538,8 +759,557 @@ static void test_dfs_donnees_et_chaine(void) {
             VERIFIER(strcmp(r->sites_accessibles[999].id, "S999") == 0);
     }
     dfs_resultat_liberer(r);
+    r = get_accessiblite_BFS("S0", &graphe);
+    VERIFIER(r != NULL);
+    if (r != NULL) {
+        VERIFIER(r->nb_accessibles == 1000 && r->nb_non_accessibles == 0);
+        if (r->nb_accessibles == 1000)
+            VERIFIER(strcmp(r->sites_accessibles[999].id, "S999") == 0);
+    }
+    dfs_resultat_liberer(r);
+    itineraire = get_itineraire_min_arcs("S0", "S999", &graphe, &nb_itineraire);
+    VERIFIER(itineraire != NULL && nb_itineraire == 1000);
+    if (itineraire != NULL && nb_itineraire == 1000) {
+        int ordre_correct = 1;
+        for (size_t i = 0; i < nb_itineraire; i++) {
+            if (strcmp(itineraire[i].id, sites.sites[i].id) != 0)
+                ordre_correct = 0;
+        }
+        VERIFIER(ordre_correct);
+    }
+    free(itineraire);
+    itineraire = get_itineraire_min_arcs("S999", "S0", &graphe, &nb_itineraire);
+    VERIFIER(itineraire == NULL && nb_itineraire == 0);
+    free(itineraire);
+    VERIFIER(detecter_cycle_oriente(&graphe) == 0);
+    graphe.routes[998].v = &sites.sites[0];
+    VERIFIER(detecter_cycle_oriente(&graphe) == 1);
     free(graphe.routes);
     free(sites.sites);
+}
+
+static void test_composantes_fibre(void) {
+    printf("Fibre : composantes non orientees, cycles, statuts et sites isoles\n");
+    Site lieux[] = {
+        {.id = "A"}, {.id = "B"}, {.id = "C"},
+        {.id = "D"}, {.id = "E"}, {.id = "F"}
+    };
+    TableauSites sites = {lieux, 6};
+    Fibre liaisons[] = {
+        {&lieux[1], &lieux[0], 1, FIBRE_DISPONIBLE},
+        {&lieux[2], &lieux[1], 1, FIBRE_DISPONIBLE},
+        {&lieux[0], &lieux[2], 1, FIBRE_DISPONIBLE},
+        {&lieux[4], &lieux[3], 1, FIBRE_DISPONIBLE},
+        {&lieux[1], &lieux[1], 1, FIBRE_DISPONIBLE},
+        {&lieux[1], &lieux[0], 2, FIBRE_DISPONIBLE},
+        {&lieux[2], &lieux[3], 1, FIBRE_INTERDITE},
+        {&lieux[4], &lieux[5], 1, FIBRE_EN_PANNE},
+        {&lieux[0], &lieux[5], 1, FIBRE_EN_TRAVAUX}
+    };
+    GrapheFibre graphe = {&sites, liaisons, sizeof liaisons / sizeof liaisons[0]};
+    Site sites_avant[6];
+    Fibre fibres_avant[sizeof liaisons / sizeof liaisons[0]];
+    memcpy(sites_avant, lieux, sizeof lieux);
+    memcpy(fibres_avant, liaisons, sizeof liaisons);
+    size_t nombre = 99;
+    TableauSites *composantes = get_composantes_connexes(&graphe, &nombre);
+    VERIFIER(composantes != NULL && nombre == 3);
+    if (composantes != NULL && nombre == 3) {
+        VERIFIER(composantes[0].nb_sites == 3);
+        VERIFIER(composantes[1].nb_sites == 2);
+        VERIFIER(composantes[2].nb_sites == 1);
+        for (size_t i = 0; i < 6; i++) {
+            size_t occurrences = 0;
+            for (size_t j = 0; j < nombre; j++)
+                occurrences += dfs_contient(composantes[j].sites, composantes[j].nb_sites, lieux[i].id);
+            VERIFIER(occurrences == 1);
+        }
+        VERIFIER(dfs_contient(composantes[0].sites, composantes[0].nb_sites, "A"));
+        VERIFIER(dfs_contient(composantes[0].sites, composantes[0].nb_sites, "B"));
+        VERIFIER(dfs_contient(composantes[0].sites, composantes[0].nb_sites, "C"));
+        VERIFIER(dfs_contient(composantes[1].sites, composantes[1].nb_sites, "D"));
+        VERIFIER(dfs_contient(composantes[1].sites, composantes[1].nb_sites, "E"));
+        VERIFIER(strcmp(composantes[2].sites[0].id, "F") == 0);
+        composantes[0].sites[0].longitude = 42;
+    }
+    composantes_connexes_liberer(composantes, nombre);
+    VERIFIER(memcmp(sites_avant, lieux, sizeof lieux) == 0);
+    VERIFIER(memcmp(fibres_avant, liaisons, sizeof liaisons) == 0);
+
+    liaisons[6].statut = FIBRE_DISPONIBLE;
+    composantes = get_composantes_connexes(&graphe, &nombre);
+    VERIFIER(composantes != NULL && nombre == 2);
+    if (composantes != NULL && nombre == 2)
+        VERIFIER(composantes[0].nb_sites == 5 && composantes[1].nb_sites == 1);
+    composantes_connexes_liberer(composantes, nombre);
+    liaisons[7].statut = FIBRE_DISPONIBLE;
+    composantes = get_composantes_connexes(&graphe, &nombre);
+    VERIFIER(composantes != NULL && nombre == 1);
+    if (composantes != NULL && nombre == 1)
+        VERIFIER(composantes[0].nb_sites == 6);
+    composantes_connexes_liberer(composantes, nombre);
+
+    graphe = (GrapheFibre){&sites, NULL, 0};
+    composantes = get_composantes_connexes(&graphe, &nombre);
+    VERIFIER(composantes != NULL && nombre == 6);
+    if (composantes != NULL && nombre == 6) {
+        for (size_t i = 0; i < nombre; i++) {
+            VERIFIER(composantes[i].nb_sites == 1);
+            VERIFIER(strcmp(composantes[i].sites[0].id, lieux[i].id) == 0);
+        }
+    }
+    composantes_connexes_liberer(composantes, nombre);
+    TableauSites un_site = {lieux, 1};
+    graphe.sites = &un_site;
+    composantes = get_composantes_connexes(&graphe, &nombre);
+    VERIFIER(composantes != NULL && nombre == 1);
+    if (composantes != NULL && nombre == 1)
+        VERIFIER(composantes[0].nb_sites == 1 && strcmp(composantes[0].sites[0].id, "A") == 0);
+    composantes_connexes_liberer(composantes, nombre);
+}
+
+static void test_composantes_fibre_arguments(void) {
+    printf("Fibre : graphe vide et arguments invalides\n");
+    TableauSites vide = {0};
+    GrapheFibre graphe = {&vide, NULL, 0};
+    size_t nombre = 99;
+    TableauSites *composantes = get_composantes_connexes(&graphe, &nombre);
+    VERIFIER(composantes != NULL && nombre == 0);
+    composantes_connexes_liberer(composantes, nombre);
+    composantes_connexes_liberer(NULL, 0);
+    VERIFIER(get_composantes_connexes(&graphe, NULL) == NULL);
+
+    Site site = {.id = "A"};
+    Site copie = site;
+    TableauSites sites = {&site, 1};
+    TableauSites sans_tableau = {NULL, 1};
+    TableauSites trop_grand = {&site, SIZE_MAX};
+    Fibre sans_extremite = {&site, NULL, 1, FIBRE_DISPONIBLE};
+    Fibre etrangere = {&site, &copie, 1, FIBRE_DISPONIBLE};
+    GrapheFibre invalides[] = {
+        {NULL, NULL, 0}, {&sans_tableau, NULL, 0}, {&sites, NULL, 1},
+        {&trop_grand, NULL, 0}, {&sites, &sans_extremite, 1},
+        {&sites, &etrangere, 1}, {&vide, &etrangere, 1},
+        {&sites, &etrangere, SIZE_MAX}
+    };
+    for (size_t i = 0; i < sizeof invalides / sizeof invalides[0]; i++) {
+        nombre = 99;
+        composantes = get_composantes_connexes(&invalides[i], &nombre);
+        VERIFIER(composantes == NULL && nombre == 0);
+        composantes_connexes_liberer(composantes, nombre);
+    }
+    nombre = 99;
+    composantes = get_composantes_connexes(NULL, &nombre);
+    VERIFIER(composantes == NULL && nombre == 0);
+    composantes_connexes_liberer(composantes, nombre);
+}
+
+static void test_composantes_fibre_csv_et_taille(void) {
+    printf("Fibre : petit CSV, chaine et 1000 sites isoles\n");
+    TableauSites sites = {0};
+    sites.sites = allocation_requise(sites_charger_csv("data/petitGraphe/sites.csv", &sites.nb_sites));
+    GrapheFibre graphe = {&sites, NULL, 0};
+    graphe.fibres = allocation_requise(fibres_charger_csv("data/petitGraphe/fibre.csv", &sites, &graphe.nb_fibres));
+    size_t nombre = 0;
+    TableauSites *composantes = get_composantes_connexes(&graphe, &nombre);
+    /* Les resultats doivent survivre a la liberation du graphe original. */
+    free(graphe.fibres);
+    free(sites.sites);
+    VERIFIER(composantes != NULL && nombre == 2);
+    if (composantes != NULL && nombre == 2) {
+        VERIFIER(composantes[0].nb_sites == 8 && composantes[1].nb_sites == 1);
+        VERIFIER(dfs_contient(composantes[0].sites, composantes[0].nb_sites, "C1"));
+        VERIFIER(dfs_contient(composantes[0].sites, composantes[0].nb_sites, "C2"));
+        VERIFIER(strcmp(composantes[1].sites[0].id, "Q4") == 0);
+    }
+    composantes_connexes_liberer(composantes, nombre);
+
+    sites.nb_sites = 1000;
+    sites.sites = allocation_requise(calloc(sites.nb_sites, sizeof *sites.sites));
+    graphe.nb_fibres = 999;
+    graphe.fibres = allocation_requise(calloc(graphe.nb_fibres, sizeof *graphe.fibres));
+    for (size_t i = 0; i < sites.nb_sites; i++) {
+        snprintf(sites.sites[i].id, sizeof sites.sites[i].id, "S%zu", i);
+        if (i > 0)
+            graphe.fibres[i - 1] = (Fibre){&sites.sites[i], &sites.sites[i - 1], 1, FIBRE_DISPONIBLE};
+    }
+    composantes = get_composantes_connexes(&graphe, &nombre);
+    VERIFIER(composantes != NULL && nombre == 1);
+    if (composantes != NULL && nombre == 1) {
+        VERIFIER(composantes[0].nb_sites == 1000);
+        VERIFIER(dfs_contient(composantes[0].sites, composantes[0].nb_sites, "S999"));
+    }
+    composantes_connexes_liberer(composantes, nombre);
+    free(graphe.fibres);
+    graphe.fibres = NULL;
+    graphe.nb_fibres = 0;
+    composantes = get_composantes_connexes(&graphe, &nombre);
+    VERIFIER(composantes != NULL && nombre == 1000);
+    if (composantes != NULL && nombre == 1000) {
+        int tous_isoles = 1;
+        for (size_t i = 0; i < nombre; i++) {
+            if (composantes[i].nb_sites != 1 ||
+                strcmp(composantes[i].sites[0].id, sites.sites[i].id) != 0)
+                tous_isoles = 0;
+        }
+        VERIFIER(tous_isoles);
+    }
+    composantes_connexes_liberer(composantes, nombre);
+    free(sites.sites);
+}
+
+static void test_itineraire_min_arcs(void) {
+    printf("Itineraire BFS : minimum d'arcs, predecesseurs, cycles et fermetures\n");
+    Site lieux[] = {
+        {.id = "A"}, {.id = "B"}, {.id = "C"},
+        {.id = "D"}, {.id = "E"}, {.id = "X"}
+    };
+    Site copie_d = lieux[3];
+    TableauSites sites = {lieux, 6};
+    Route liaisons[] = {
+        {&lieux[0], &lieux[1], 1, 1, ROUTE_OUVERTE},
+        {&lieux[1], &lieux[2], 1, 1, ROUTE_OUVERTE},
+        {&lieux[2], &lieux[3], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], NULL, 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &lieux[4], 100, 100, ROUTE_OUVERTE},
+        {&lieux[4], &lieux[3], 100, 100, ROUTE_TRAVAUX},
+        {&lieux[1], &lieux[3], 1, 1, ROUTE_FERMEE},
+        {&lieux[0], &lieux[3], 0, 0, ROUTE_FERMEE},
+        {&lieux[2], &lieux[0], 1, 1, ROUTE_OUVERTE},
+        {&lieux[1], &lieux[1], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &lieux[4], 100, 100, ROUTE_OUVERTE},
+        {NULL, &lieux[0], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &copie_d, 0, 0, ROUTE_OUVERTE}
+    };
+    GrapheRoutier graphe = {&sites, liaisons, sizeof liaisons / sizeof liaisons[0]};
+    Site sites_avant[6];
+    Route routes_avant[sizeof liaisons / sizeof liaisons[0]];
+    memcpy(sites_avant, lieux, sizeof lieux);
+    memcpy(routes_avant, liaisons, sizeof liaisons);
+    size_t nombre = 99;
+    Site *itineraire = get_itineraire_min_arcs("A", "D", &graphe, &nombre);
+    /* A-E-D : deux arcs lents, plutot que les trois arcs rapides A-B-C-D. */
+    VERIFIER(itineraire != NULL && nombre == 3);
+    if (itineraire != NULL && nombre == 3) {
+        VERIFIER(strcmp(itineraire[0].id, "A") == 0);
+        VERIFIER(strcmp(itineraire[1].id, "E") == 0);
+        VERIFIER(strcmp(itineraire[2].id, "D") == 0);
+        itineraire[0].longitude = 42;
+    }
+    free(itineraire);
+    VERIFIER(memcmp(sites_avant, lieux, sizeof lieux) == 0);
+    VERIFIER(memcmp(routes_avant, liaisons, sizeof liaisons) == 0);
+    itineraire = get_itineraire_min_arcs("D", "A", &graphe, &nombre);
+    VERIFIER(itineraire == NULL && nombre == 0);
+    free(itineraire);
+    itineraire = get_itineraire_min_arcs("A", "X", &graphe, &nombre);
+    VERIFIER(itineraire == NULL && nombre == 0);
+    free(itineraire);
+    itineraire = get_itineraire_min_arcs("X", "X", &graphe, &nombre);
+    VERIFIER(itineraire != NULL && nombre == 1);
+    if (itineraire != NULL && nombre == 1)
+        VERIFIER(strcmp(itineraire[0].id, "X") == 0);
+    free(itineraire);
+
+    /* A-B-D et A-E-D ont deux arcs : B est decouvert avant E. */
+    liaisons[6].statut = ROUTE_OUVERTE;
+    itineraire = get_itineraire_min_arcs("A", "D", &graphe, &nombre);
+    VERIFIER(itineraire != NULL && nombre == 3);
+    if (itineraire != NULL && nombre == 3)
+        VERIFIER(strcmp(itineraire[1].id, "B") == 0);
+    free(itineraire);
+    liaisons[7].statut = ROUTE_TRAVAUX;
+    itineraire = get_itineraire_min_arcs("A", "D", &graphe, &nombre);
+    VERIFIER(itineraire != NULL && nombre == 2);
+    if (itineraire != NULL && nombre == 2)
+        VERIFIER(strcmp(itineraire[0].id, "A") == 0 && strcmp(itineraire[1].id, "D") == 0);
+    free(itineraire);
+}
+
+static void test_itineraire_arguments(void) {
+    printf("Itineraire BFS : arguments invalides et graphe sans routes\n");
+    Site lieux[] = {{.id = "A"}, {.id = "B"}};
+    TableauSites sites = {lieux, 2};
+    GrapheRoutier graphe = {&sites, NULL, 0};
+    size_t nombre = 99;
+    Site *itineraire = get_itineraire_min_arcs("A", "A", &graphe, &nombre);
+    VERIFIER(itineraire != NULL && nombre == 1);
+    free(itineraire);
+    itineraire = get_itineraire_min_arcs("A", "B", &graphe, &nombre);
+    VERIFIER(itineraire == NULL && nombre == 0);
+    free(itineraire);
+    const char *identifiants_invalides[] = {NULL, "", "absent"};
+    for (size_t i = 0; i < 3; i++) {
+        nombre = 99;
+        itineraire = get_itineraire_min_arcs(identifiants_invalides[i], "A", &graphe, &nombre);
+        VERIFIER(itineraire == NULL && nombre == 0);
+        free(itineraire);
+        nombre = 99;
+        itineraire = get_itineraire_min_arcs("A", identifiants_invalides[i], &graphe, &nombre);
+        VERIFIER(itineraire == NULL && nombre == 0);
+        free(itineraire);
+    }
+    VERIFIER(get_itineraire_min_arcs("A", "A", &graphe, NULL) == NULL);
+    TableauSites vide = {0};
+    TableauSites sans_tableau = {NULL, 1};
+    TableauSites trop_grand = {lieux, SIZE_MAX};
+    Route route = {&lieux[0], &lieux[1], 1, 1, ROUTE_OUVERTE};
+    GrapheRoutier invalides[] = {
+        {NULL, NULL, 0}, {&vide, NULL, 0}, {&sans_tableau, NULL, 0},
+        {&trop_grand, NULL, 0}, {&sites, NULL, 1}, {&sites, &route, SIZE_MAX}
+    };
+    for (size_t i = 0; i < sizeof invalides / sizeof invalides[0]; i++) {
+        nombre = 99;
+        itineraire = get_itineraire_min_arcs("A", "B", &invalides[i], &nombre);
+        VERIFIER(itineraire == NULL && nombre == 0);
+        free(itineraire);
+    }
+    nombre = 99;
+    itineraire = get_itineraire_min_arcs("A", "B", NULL, &nombre);
+    VERIFIER(itineraire == NULL && nombre == 0);
+    free(itineraire);
+}
+
+static void test_cycles_orientes(void) {
+    printf("Cycles orientes : convergence, parties deconnectees, boucles et statuts\n");
+    Site lieux[] = {
+        {.id = "A"}, {.id = "B"}, {.id = "C"}, {.id = "D"},
+        {.id = "E"}, {.id = "F"}, {.id = "X"}
+    };
+    Site copie_a = lieux[0];
+    TableauSites sites = {lieux, 7};
+    Route liaisons[] = {
+        {&lieux[0], &lieux[1], 1, 1, ROUTE_OUVERTE},
+        {&lieux[1], &lieux[3], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &lieux[2], 1, 1, ROUTE_OUVERTE},
+        {&lieux[2], &lieux[3], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &lieux[3], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &lieux[1], 1, 1, ROUTE_OUVERTE},
+        {&lieux[4], &lieux[5], 1, 1, ROUTE_OUVERTE},
+        {&lieux[5], &lieux[4], 1, 1, ROUTE_FERMEE},
+        {&lieux[3], &lieux[0], 1, 1, ROUTE_FERMEE},
+        {&lieux[6], &lieux[6], 1, 1, ROUTE_FERMEE},
+        {&lieux[1], &lieux[0], 1, 1, ROUTE_FERMEE},
+        {&lieux[0], NULL, 1, 1, ROUTE_OUVERTE},
+        {NULL, &lieux[0], 1, 1, ROUTE_OUVERTE},
+        {&lieux[0], &copie_a, 1, 1, ROUTE_OUVERTE},
+        {&copie_a, &lieux[0], 1, 1, ROUTE_OUVERTE}
+    };
+    GrapheRoutier graphe = {&sites, liaisons, sizeof liaisons / sizeof liaisons[0]};
+    Site sites_avant[7];
+    Route routes_avant[sizeof liaisons / sizeof liaisons[0]];
+    memcpy(sites_avant, lieux, sizeof lieux);
+    memcpy(routes_avant, liaisons, sizeof liaisons);
+    /* A-B-D et A-C-D se rejoignent sans cycle ; les arcs doubles non plus. */
+    VERIFIER(detecter_cycle_oriente(&graphe) == 0);
+    VERIFIER(memcmp(sites_avant, lieux, sizeof lieux) == 0);
+    VERIFIER(memcmp(routes_avant, liaisons, sizeof liaisons) == 0);
+
+    liaisons[7].statut = ROUTE_OUVERTE;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 1); /* E-F-E, hors du depart A. */
+    liaisons[7].statut = ROUTE_TRAVAUX;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 1);
+    liaisons[7].statut = ROUTE_FERMEE;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 0);
+    liaisons[8].statut = ROUTE_OUVERTE;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 1); /* A-B-D-A. */
+    VERIFIER(liaisons[8].statut == ROUTE_OUVERTE && lieux[0].longitude == 0);
+    liaisons[8].statut = ROUTE_FERMEE;
+    liaisons[9].statut = ROUTE_OUVERTE;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 1); /* X-X. */
+    liaisons[9].statut = ROUTE_FERMEE;
+    liaisons[10].statut = ROUTE_OUVERTE;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 1); /* A-B-A. */
+    liaisons[10].statut = ROUTE_FERMEE;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 0);
+    VERIFIER(memcmp(sites_avant, lieux, sizeof lieux) == 0);
+    VERIFIER(memcmp(routes_avant, liaisons, sizeof liaisons) == 0);
+}
+
+static void test_cycles_orientes_arguments(void) {
+    printf("Cycles orientes : graphes vides, sites isoles et arguments invalides\n");
+    TableauSites vide = {0};
+    GrapheRoutier graphe = {&vide, NULL, 0};
+    VERIFIER(detecter_cycle_oriente(&graphe) == 0);
+    Site site = {.id = "A"};
+    TableauSites sites = {&site, 1};
+    graphe.sites = &sites;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 0);
+    Route boucle = {&site, &site, 1, 1, ROUTE_OUVERTE};
+    graphe.routes = &boucle;
+    graphe.nb_routes = 1;
+    VERIFIER(detecter_cycle_oriente(&graphe) == 1);
+
+    VERIFIER(detecter_cycle_oriente(NULL) == -1);
+    TableauSites sans_tableau = {NULL, 1};
+    TableauSites trop_grand = {&site, SIZE_MAX};
+    GrapheRoutier invalides[] = {
+        {NULL, NULL, 0}, {&sans_tableau, NULL, 0}, {&trop_grand, NULL, 0},
+        {&sites, NULL, 1}, {&sites, &boucle, SIZE_MAX}
+    };
+    for (size_t i = 0; i < sizeof invalides / sizeof invalides[0]; i++)
+        VERIFIER(detecter_cycle_oriente(&invalides[i]) == -1);
+}
+
+static void test_diagnostic_sites(void) {
+    printf("Diagnostic : sites isoles, non atteignables et casernes multiples\n");
+    Site lieux[] = {
+        {.id = "C1", .type = "caserne"}, {.id = "C2", .type = "caserne"},
+        {.id = "A"}, {.id = "B"}, {.id = "X"}, {.id = "I"}, {.id = "L"}
+    };
+    Site copie = lieux[5];
+    TableauSites sites = {lieux, 7};
+    Route routes[] = {
+        {&lieux[0], &lieux[2], 1, 1, ROUTE_OUVERTE},
+        {&lieux[2], &lieux[3], 1, 1, ROUTE_TRAVAUX},
+        {&lieux[4], &lieux[3], 1, 1, ROUTE_OUVERTE},
+        {&lieux[1], &lieux[6], 1, 1, ROUTE_FERMEE},
+        {&lieux[6], &lieux[6], 1, 1, ROUTE_OUVERTE},
+        {&lieux[5], NULL, 1, 1, ROUTE_OUVERTE},
+        {&lieux[5], &copie, 1, 1, ROUTE_OUVERTE}
+    };
+    Fibre fibres[] = {
+        {&lieux[0], &lieux[2], 1, FIBRE_DISPONIBLE},
+        {&lieux[2], &lieux[3], 1, FIBRE_DISPONIBLE},
+        {&lieux[1], &lieux[4], 1, FIBRE_INTERDITE},
+        {&lieux[4], &lieux[5], 1, FIBRE_EN_PANNE},
+        {&lieux[5], &lieux[1], 1, FIBRE_EN_TRAVAUX},
+        {&lieux[6], &lieux[6], 1, FIBRE_DISPONIBLE},
+        {&lieux[5], &copie, 1, FIBRE_DISPONIBLE},
+        {NULL, &lieux[5], 1, FIBRE_DISPONIBLE}
+    };
+    GrapheRoutier routier = {&sites, routes, sizeof routes / sizeof routes[0]};
+    GrapheFibre fibre = {&sites, fibres, sizeof fibres / sizeof fibres[0]};
+    size_t nombre = 99;
+    Site *resultat = get_sites_isoles_routier(&routier, &nombre);
+    VERIFIER(resultat != NULL && nombre == 2);
+    if (resultat != NULL && nombre == 2) {
+        VERIFIER(strcmp(resultat[0].id, "C2") == 0);
+        VERIFIER(strcmp(resultat[1].id, "I") == 0);
+        VERIFIER(!dfs_contient(resultat, nombre, "B")); /* Un puits n'est pas isole. */
+        VERIFIER(!dfs_contient(resultat, nombre, "X")); /* Une source non plus. */
+        VERIFIER(!dfs_contient(resultat, nombre, "L")); /* La boucle compte. */
+        resultat[0].longitude = 42;
+        VERIFIER(lieux[1].longitude == 0);
+    }
+    free(resultat);
+    resultat = get_sites_isoles_fibre(&fibre, &nombre);
+    VERIFIER(resultat != NULL && nombre == 3);
+    if (resultat != NULL && nombre == 3) {
+        VERIFIER(strcmp(resultat[0].id, "C2") == 0);
+        VERIFIER(strcmp(resultat[1].id, "X") == 0);
+        VERIFIER(strcmp(resultat[2].id, "I") == 0);
+    }
+    free(resultat);
+    Site casernes[] = {lieux[0], lieux[1]};
+    const char *methodes[] = {"BFS", "DFS"};
+    for (size_t m = 0; m < 2; m++) {
+        resultat = get_sites_non_accessibles(casernes, 2, methodes[m], &routier, &nombre);
+        VERIFIER(resultat != NULL && nombre == 3);
+        if (resultat != NULL && nombre == 3) {
+            VERIFIER(strcmp(resultat[0].id, "X") == 0);
+            VERIFIER(strcmp(resultat[1].id, "I") == 0);
+            VERIFIER(strcmp(resultat[2].id, "L") == 0);
+        }
+        free(resultat);
+        resultat = get_sites_non_accessibles(casernes, 1, methodes[m], &routier, &nombre);
+        VERIFIER(resultat != NULL && nombre == 4);
+        if (resultat != NULL)
+            VERIFIER(dfs_contient(resultat, nombre, "C2"));
+        free(resultat);
+        resultat = get_sites_non_accessibles(NULL, 0, methodes[m], &routier, &nombre);
+        VERIFIER(resultat != NULL && nombre == sites.nb_sites);
+        free(resultat);
+    }
+    routes[3].statut = ROUTE_TRAVAUX;
+    resultat = get_sites_non_accessibles(casernes, 2, "BFS", &routier, &nombre);
+    VERIFIER(resultat != NULL && nombre == 2);
+    if (resultat != NULL) {
+        VERIFIER(dfs_contient(resultat, nombre, "X"));
+        VERIFIER(dfs_contient(resultat, nombre, "I"));
+    }
+    free(resultat);
+    VERIFIER(routes[3].statut == ROUTE_TRAVAUX);
+    VERIFIER(fibres[2].statut == FIBRE_INTERDITE);
+    routier = (GrapheRoutier){&sites, NULL, 0};
+    fibre = (GrapheFibre){&sites, NULL, 0};
+    resultat = get_sites_isoles_routier(&routier, &nombre);
+    VERIFIER(resultat != NULL && nombre == sites.nb_sites);
+    free(resultat);
+    resultat = get_sites_isoles_fibre(&fibre, &nombre);
+    VERIFIER(resultat != NULL && nombre == sites.nb_sites);
+    free(resultat);
+}
+
+static void test_diagnostic_arguments(void) {
+    printf("Diagnostic : resultats vides et arguments invalides\n");
+    TableauSites vide = {0};
+    GrapheRoutier routier = {&vide, NULL, 0};
+    GrapheFibre fibre = {&vide, NULL, 0};
+    size_t nombre = 99;
+    Site *resultat = get_sites_isoles_routier(&routier, &nombre);
+    VERIFIER(resultat != NULL && nombre == 0);
+    free(resultat);
+    resultat = get_sites_isoles_fibre(&fibre, &nombre);
+    VERIFIER(resultat != NULL && nombre == 0);
+    free(resultat);
+    resultat = get_sites_non_accessibles(NULL, 0, "BFS", &routier, &nombre);
+    VERIFIER(resultat != NULL && nombre == 0);
+    free(resultat);
+    VERIFIER(get_sites_isoles_routier(&routier, NULL) == NULL);
+    VERIFIER(get_sites_isoles_fibre(&fibre, NULL) == NULL);
+    VERIFIER(get_sites_non_accessibles(NULL, 0, "BFS", &routier, NULL) == NULL);
+    const char *methodes_invalides[] = {NULL, "", "bfs"};
+    for (size_t i = 0; i < 3; i++) {
+        nombre = 99;
+        resultat = get_sites_non_accessibles(NULL, 0, methodes_invalides[i], &routier, &nombre);
+        VERIFIER(resultat == NULL && nombre == 0);
+        free(resultat);
+    }
+    Site site = {.id = "C1", .type = "caserne"};
+    TableauSites sites = {&site, 1};
+    TableauSites manquants = {NULL, 1};
+    TableauSites trop_grand = {&site, SIZE_MAX};
+    Route route = {&site, &site, 1, 1, ROUTE_OUVERTE};
+    Fibre troncon = {&site, &site, 1, FIBRE_DISPONIBLE};
+    GrapheRoutier routes_invalides[] = {
+        {NULL, NULL, 0}, {&manquants, NULL, 0}, {&trop_grand, NULL, 0},
+        {&sites, NULL, 1}, {&sites, &route, SIZE_MAX}
+    };
+    GrapheFibre fibres_invalides[] = {
+        {NULL, NULL, 0}, {&manquants, NULL, 0}, {&trop_grand, NULL, 0},
+        {&sites, NULL, 1}, {&sites, &troncon, SIZE_MAX}
+    };
+    for (size_t i = 0; i < 5; i++) {
+        nombre = 99;
+        resultat = get_sites_isoles_routier(&routes_invalides[i], &nombre);
+        VERIFIER(resultat == NULL && nombre == 0);
+        free(resultat);
+        nombre = 99;
+        resultat = get_sites_isoles_fibre(&fibres_invalides[i], &nombre);
+        VERIFIER(resultat == NULL && nombre == 0);
+        free(resultat);
+        nombre = 99;
+        resultat = get_sites_non_accessibles(NULL, 0, "BFS", &routes_invalides[i], &nombre);
+        VERIFIER(resultat == NULL && nombre == 0);
+        free(resultat);
+    }
+    nombre = 99;
+    resultat = get_sites_isoles_routier(NULL, &nombre);
+    VERIFIER(resultat == NULL && nombre == 0);
+    free(resultat);
+    nombre = 99;
+    resultat = get_sites_isoles_fibre(NULL, &nombre);
+    VERIFIER(resultat == NULL && nombre == 0);
+    free(resultat);
+    nombre = 99;
+    resultat = get_sites_non_accessibles(NULL, 1, "BFS", &routier, &nombre);
+    VERIFIER(resultat == NULL && nombre == 0);
+    free(resultat);
+    routier.sites = &sites;
+    resultat = get_sites_non_accessibles(&site, 1, "BFS", &routier, &nombre);
+    VERIFIER(resultat != NULL && nombre == 0);
+    free(resultat);
 }
 
 int main(void) {
@@ -555,7 +1325,18 @@ int main(void) {
     test_chargement_liaisons_csv();
     test_liaisons_csv_invalides();
     test_dfs_regressions();
-    test_dfs_donnees_et_chaine();
+    test_bfs_regressions();
+    test_accessibilite_casernes();
+    test_parcours_donnees_et_chaine();
+    test_composantes_fibre();
+    test_composantes_fibre_arguments();
+    test_composantes_fibre_csv_et_taille();
+    test_itineraire_min_arcs();
+    test_itineraire_arguments();
+    test_cycles_orientes();
+    test_cycles_orientes_arguments();
+    test_diagnostic_sites();
+    test_diagnostic_arguments();
     printf("\n%d verification(s), %d echec(s)\n", nb_tests, nb_echecs);
     return nb_echecs == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
