@@ -1,6 +1,8 @@
 /* Point d'entree de l'application Novapolis. Les tests ont leur propre main. */
 #include "donnees.h"
+#include "accessibilite.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +11,51 @@ static void afficher_aide(FILE *sortie, const char *programme) {
     fprintf(sortie, "Usage : %s [sites.csv [routes.csv fibre.csv]]\n", programme);
     fprintf(sortie, "Sans argument : charger les trois fichiers de data/petitGraphe/\n");
     fprintf(sortie, "Avec seulement sites.csv : charger uniquement les sites\n");
+    fprintf(sortie, "Avec les reseaux : signaler les sites isoles et non atteignables\n");
+}
+
+static void afficher_liste_sites(const char *titre, const TableauSites *liste) {
+    printf("%s : %zu\n", titre, liste->nb_sites);
+    for (size_t i = 0; i < liste->nb_sites; i++)
+        printf("  %s | %s\n", liste->sites[i].id, liste->sites[i].nom);
+}
+
+static int afficher_diagnostics(GrapheRoutier *routes, const GrapheFibre *fibres) {
+    TableauSites casernes = {0};
+    TableauSites isoles_routes = {0};
+    TableauSites isoles_fibre = {0};
+    TableauSites non_accessibles = {0};
+    int resultat = -1;
+    size_t nombre = routes->sites->nb_sites;
+    if (nombre > SIZE_MAX / sizeof(Site))
+        return -1;
+    casernes.sites = malloc((nombre > 0 ? nombre : 1) * sizeof *casernes.sites);
+    if (casernes.sites == NULL)
+        return -1;
+    for (size_t i = 0; i < nombre; i++) {
+        if (strcmp(routes->sites->sites[i].type, "caserne") == 0)
+            casernes.sites[casernes.nb_sites++] = routes->sites->sites[i];
+    }
+    isoles_routes.sites = get_sites_isoles_routier(routes, &isoles_routes.nb_sites);
+    isoles_fibre.sites = get_sites_isoles_fibre(fibres, &isoles_fibre.nb_sites);
+    non_accessibles.sites = get_sites_non_accessibles(casernes.sites, casernes.nb_sites,
+                                                     "BFS", routes, &non_accessibles.nb_sites);
+    if (isoles_routes.sites == NULL || isoles_fibre.sites == NULL ||
+        non_accessibles.sites == NULL)
+        goto terminer;
+
+    printf("\nDiagnostic module 1\nCasernes de depart : %zu\n", casernes.nb_sites);
+    afficher_liste_sites("Sites isoles (routes)", &isoles_routes);
+    afficher_liste_sites("Sites isoles (fibre)", &isoles_fibre);
+    afficher_liste_sites("Sites non atteignables depuis les casernes", &non_accessibles);
+    resultat = 0;
+
+terminer:
+    free(non_accessibles.sites);
+    free(isoles_fibre.sites);
+    free(isoles_routes.sites);
+    free(casernes.sites);
+    return resultat;
 }
 
 int main(int argc, char *argv[]) {
@@ -59,9 +106,15 @@ int main(int argc, char *argv[]) {
                site->id, site->nom, site->type, site->longitude, site->latitude);
     }
 
+    int code_retour = EXIT_SUCCESS;
+    if (charger_reseaux && afficher_diagnostics(&routes, &fibres) != 0) {
+        fprintf(stderr, "Impossible de calculer le diagnostic d'accessibilite.\n");
+        code_retour = EXIT_FAILURE;
+    }
+
     /* Structures locales : liberer leurs tableaux, les liaisons avant les sites. */
     free(fibres.fibres);
     free(routes.routes);
     free(tableau.sites);
-    return EXIT_SUCCESS;
+    return code_retour;
 }
